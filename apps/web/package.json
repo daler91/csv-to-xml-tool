@@ -23,7 +23,7 @@
     "@types/react-dom": "^19.3.0",
     "bcryptjs": "^3.0.3",
     "ioredis": "^5.10.1",
-    "next": "^16.4.6",
+    "next": "^16.5.0",
     "next-auth": "^5.0.0-beta.30",
     "postcss": "^8.5.34",
     "prisma": "6.19.3",

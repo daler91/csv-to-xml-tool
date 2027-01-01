@@ -1,6 +1,8 @@
 # Direct runtime dependencies of the worker. Human-edited; the Docker image and
 # CI install the hash-locked requirements.txt compiled from it:
-#   uv pip compile apps/worker/requirements.in -o apps/worker/requirements.txt --generate-hashes --universal --python-version 3.10
+#   uv pip compile apps/worker/requirements.in -o apps/worker/requirements.txt --generate-hashes --universal --python-version 3.11
+# 3.11, not the 3.10 of the root files: starlette 1.8 and later need it, and the
+# worker only runs on its image's Python (3.12).
 fastapi==0.142.4
 uvicorn[standard]==0.54.0
 python-multipart==0.0.32

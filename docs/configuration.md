@@ -177,12 +177,13 @@ starts, so a value that is not a number stops the worker from starting.
 `MAX_UPLOAD_BYTES` bounds the file, not the memory it takes to convert. Every row
 is padded to the header's width, so a small file of many columns over many
 nearly empty rows reads into far more than its size. The worker therefore also
-refuses a CSV with more than 16,384 columns or 1,048,576 rows (an Excel sheet's
-own limits) or more than 20,000,000 cells, rows times columns — 200,000 rows of
-100 columns, about 1.3 GB (`src/data_cleaning.py:MAX_CELLS`). Those three are
-constants, not variables, and hold for the command line too. They bound reading
-only: building the XML takes about 40 KB more per counseling row, which nothing
-but the row limit caps.
+refuses a CSV with more than 100,000 rows, 16,384 columns (an Excel sheet's own
+limit) or 20,000,000 cells, rows times columns (`src/data_cleaning.py:MAX_ROWS`
+and the two beside it). Those three are constants, not variables, and hold for
+the command line too; blank lines are not counted. The cell limit keeps reading
+to about 1.3 GB. The row limit is for the XML built from each row, about 40 KB
+for counseling however little the row holds: roughly 4 GB for a conversion at
+the limit.
 
 It is enforced at upload **and re-checked server-side** before each worker call,
 so a file that grew or a job resumed against a changed file cannot slip past.

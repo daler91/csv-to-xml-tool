@@ -109,7 +109,7 @@ class SizeLimitTest(unittest.TestCase):
     def test_rows_times_columns_is_bounded(self):
         with mock.patch.object(data_cleaning, "MAX_CELLS", 12):
             self.assertEqual(len(self._read("A,B,C\n" + "1\n" * 4)), 4)
-            with self.assertRaisesRegex(data_cleaning.CSVTooLargeError, r"more than 4 rows.*3 column\(s\)"):
+            with self.assertRaisesRegex(data_cleaning.CSVTooLargeError, "more than 4 rows.* with 3 columns"):
                 self._read("A,B,C\n" + "1\n" * 5)
 
     def test_rows_are_bounded_however_narrow(self):
@@ -117,6 +117,19 @@ class SizeLimitTest(unittest.TestCase):
             self.assertEqual(len(self._read("A\n1\n2\n3\n")), 3)
             with self.assertRaisesRegex(data_cleaning.CSVTooLargeError, "more than 3 rows"):
                 self._read("A\n1\n2\n3\n4\n")
+
+    def test_blank_lines_are_not_counted_as_rows(self):
+        with mock.patch.object(data_cleaning, "MAX_ROWS", 3):
+            self.assertEqual(len(self._read("A\n\n1\n\n2\n\n3\n\n\n")), 3)
+
+    def test_the_row_limit(self):
+        # Spelled out because docs/ and the limit's reasoning name it.
+        self.assertEqual(data_cleaning.MAX_ROWS, 100_000)
+        self.assertEqual(len(self._read("A\n" + "1\n" * 100_000)), 100_000)
+        with self.assertRaisesRegex(data_cleaning.CSVTooLargeError,
+                                    "more than 100,000 rows, the most that can be converted at once[.] "
+                                    "Split .* training event in the same file"):
+            self._read("A\n" + "1\n" * 100_001)
 
     def test_columns_are_bounded_even_without_rows(self):
         with mock.patch.object(data_cleaning, "MAX_COLUMNS", 2):

@@ -455,12 +455,12 @@ def normalize_row_keys(row: dict) -> dict:
 # costs: every row is padded to the header's width, so a 46 KB file of 6,000
 # column names over 6,000 one-value rows took 2.4 GB, and a 50 MB upload could
 # ask for far more than any machine has.
-# The first two are an Excel sheet's own limits. MAX_CELLS (rows times columns)
-# is what bounds the memory reading takes, at roughly 1.3 GB; a file with 100
-# columns reaches it at 200,000 rows. Converting adds the XML built from each
-# row (about 40 KB for counseling), which these don't bound.
+# MAX_COLUMNS is an Excel sheet's own limit. MAX_CELLS (rows times columns)
+# bounds the memory reading takes, at roughly 1.3 GB. MAX_ROWS bounds what
+# converting adds to that, the XML built from each row: about 40 KB for
+# counseling however little the row holds, so roughly 4 GB at the limit.
 MAX_COLUMNS = 16_384
-MAX_ROWS = 1_048_576
+MAX_ROWS = 100_000
 MAX_CELLS = 20_000_000
 
 
@@ -472,7 +472,8 @@ class CSVTooLargeError(csv.Error):
 
 def bounded_rows(reader, columns: int):
     """Yield the rows of a csv.reader positioned after its header, raising
-    CSVTooLargeError instead of reading past the limits above.
+    CSVTooLargeError instead of reading past the limits above. Blank lines are
+    skipped, so a double-spaced export isn't counted as twice its rows.
 
     `columns` is the number of distinct column names: a sheet's thousands of
     unnamed trailing columns are all one, as they are in a row's dict.
@@ -482,11 +483,14 @@ def bounded_rows(reader, columns: int):
             f"it has {columns:,} columns, and a spreadsheet holds at most {MAX_COLUMNS:,}. "
             "Check that its first line is the header row.")
     max_rows = min(MAX_ROWS, MAX_CELLS // max(columns, 1))
-    for number, cells in enumerate(reader, 1):
+    for number, cells in enumerate(filter(None, reader), 1):
         if number > max_rows:
+            with_columns = "" if max_rows == MAX_ROWS else f" with {columns:,} columns"
+            # An event split across files would be filed once from each.
             raise CSVTooLargeError(
-                f"it has more than {max_rows:,} rows, the most that can be read with "
-                f"{columns:,} column(s). Split it into smaller files.")
+                f"it has more than {max_rows:,} rows, the most that can be converted at once"
+                f"{with_columns}. Split it into smaller files, keeping all the rows of a "
+                "training event in the same file.")
         yield cells
 
 
@@ -529,11 +533,7 @@ class NormalizedDictReader:
     def __iter__(self):
         width = len(self.fieldnames)
         blank_row = dict.fromkeys(self.fieldnames, "")
-        number = 0
-        for cells in bounded_rows(self._reader, len(blank_row)):
-            if not cells:
-                continue
-            number += 1
+        for number, cells in enumerate(bounded_rows(self._reader, len(blank_row)), 1):
             # Copied, not rebuilt: fromkeys walks every header, repeats too,
             # so 200,000 unnamed columns cost seconds per thousand rows.
             row = blank_row.copy()

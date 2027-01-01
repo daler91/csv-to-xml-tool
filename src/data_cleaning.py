@@ -451,6 +451,45 @@ def normalize_row_keys(row: dict) -> dict:
     }
 
 
+# How large a CSV is read. The size of the file doesn't bound what reading it
+# costs: every row is padded to the header's width, so a 46 KB file of 6,000
+# column names over 6,000 one-value rows took 2.4 GB, and a 50 MB upload could
+# ask for far more than any machine has.
+# The first two are an Excel sheet's own limits. MAX_CELLS (rows times columns)
+# is what bounds the memory reading takes, at roughly 1.3 GB; a file with 100
+# columns reaches it at 200,000 rows. Converting adds the XML built from each
+# row (about 40 KB for counseling), which these don't bound.
+MAX_COLUMNS = 16_384
+MAX_ROWS = 1_048_576
+MAX_CELLS = 20_000_000
+
+
+class CSVTooLargeError(csv.Error):
+    """The CSV is over MAX_COLUMNS, MAX_ROWS or MAX_CELLS. A csv.Error, so
+    every caller already reports it as a problem with the file. The message
+    continues "The CSV could not be read: "."""
+
+
+def bounded_rows(reader, columns: int):
+    """Yield the rows of a csv.reader positioned after its header, raising
+    CSVTooLargeError instead of reading past the limits above.
+
+    `columns` is the number of distinct column names: a sheet's thousands of
+    unnamed trailing columns are all one, as they are in a row's dict.
+    """
+    if columns > MAX_COLUMNS:
+        raise CSVTooLargeError(
+            f"it has {columns:,} columns, and a spreadsheet holds at most {MAX_COLUMNS:,}. "
+            "Check that its first line is the header row.")
+    max_rows = min(MAX_ROWS, MAX_CELLS // max(columns, 1))
+    for number, cells in enumerate(reader, 1):
+        if number > max_rows:
+            raise CSVTooLargeError(
+                f"it has more than {max_rows:,} rows, the most that can be read with "
+                f"{columns:,} column(s). Split it into smaller files.")
+        yield cells
+
+
 class NormalizedDictReader:
     """``csv.DictReader`` with normalized headers that keeps duplicate columns.
 
@@ -474,6 +513,8 @@ class NormalizedDictReader:
     further rows -- the mark of a quotation mark opened and never closed, which
     reads every following line into the one cell until the next quotation mark.
     A short row is not recorded: exports leave trailing blank cells off.
+
+    Iterating raises CSVTooLargeError for a file over the limits above.
     """
 
     def __init__(self, lines):
@@ -487,12 +528,15 @@ class NormalizedDictReader:
 
     def __iter__(self):
         width = len(self.fieldnames)
+        blank_row = dict.fromkeys(self.fieldnames, "")
         number = 0
-        for cells in self._reader:
+        for cells in bounded_rows(self._reader, len(blank_row)):
             if not cells:
                 continue
             number += 1
-            row = dict.fromkeys(self.fieldnames, "")
+            # Copied, not rebuilt: fromkeys walks every header, repeats too,
+            # so 200,000 unnamed columns cost seconds per thousand rows.
+            row = blank_row.copy()
             # Cell by cell only for a repeated header: is_blank_cell on every
             # cell of a 20,000-row file doubled the time it took to read.
             if self.duplicates:

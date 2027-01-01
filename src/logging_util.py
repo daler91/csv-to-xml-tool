@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 from logging.handlers import RotatingFileHandler
 import os
+import re
 from datetime import datetime
 
 # Imported both as ``src.logging_util`` (package) and standalone ``logging_util``
@@ -16,6 +17,30 @@ try:
     from .path_safety import output_base, resolve_within
 except ImportError:  # pragma: no cover - exercised only under standalone import
     from path_safety import output_base, resolve_within
+
+
+class SingleLineFormatter(logging.Formatter):
+    """A Formatter whose records can't be forged by what they quote (CWE-117).
+
+    Messages quote CSV cells, and a cell may hold line breaks: a Class/Event ID
+    of "EV1", a newline, then a made-up record was logged as two records, the
+    second indistinguishable from a real one. Control characters are written
+    escaped, and a traceback, which ends with the exception's own message, is
+    indented so that none of its lines can pass for a record.
+    """
+
+    def _escape(self, text: str) -> str:
+        # Everything that ends a line or drives a terminal, tab aside: the C0
+        # and C1 control characters, DEL, and Unicode's two line separators.
+        return re.sub(r"[\x00-\x08\x0a-\x1f\x7f-\x9f\u2028\u2029]",
+                      lambda m: m.group().encode("unicode_escape").decode("ascii"), text)
+
+    def formatMessage(self, record: logging.LogRecord) -> str:
+        return self._escape(super().formatMessage(record))
+
+    def formatException(self, ei) -> str:
+        return "\n".join(f"  {self._escape(line)}" for line in super().formatException(ei).split("\n"))
+
 
 class ConversionLogger:
     """Handles logging for the CSV to XML conversion process and other utilities."""
@@ -51,7 +76,7 @@ class ConversionLogger:
         # Add console handler
         console_handler = logging.StreamHandler()
         console_handler.setLevel(log_level)
-        console_formatter = logging.Formatter(console_format)
+        console_formatter = SingleLineFormatter(console_format)
         console_handler.setFormatter(console_formatter)
         self.logger.addHandler(console_handler)
         
@@ -83,7 +108,7 @@ class ConversionLogger:
                 actual_log_file_path, maxBytes=max_bytes, backupCount=backup_count
             )
             file_handler.setLevel(log_level)
-            file_formatter = logging.Formatter(file_format)
+            file_formatter = SingleLineFormatter(file_format)
             file_handler.setFormatter(file_formatter)
             self.logger.addHandler(file_handler)
             

@@ -207,3 +207,23 @@ class TestJobIdSanitization:
     def test_empty_becomes_the_placeholder(self):
         assert set_job_id("") == "-"
         assert set_job_id(None) == "-"
+
+
+def test_the_running_worker_escapes_line_breaks_in_its_log():
+    """A cell quoted in a log message must not add a record to the log.
+
+    In a fresh process: under pytest the root logger already has handlers, so
+    basicConfig leaves the worker's own out.
+    """
+    import os
+    import subprocess
+    import sys
+
+    worker_root = os.path.join(os.path.dirname(__file__), "..", "apps", "worker")
+    result = subprocess.run(
+        [sys.executable, "-c",
+         "import app.main, logging; logging.getLogger('WebConverter').warning('Skipping record C-1\\nFORGED')"],
+        cwd=worker_root, capture_output=True, text=True, timeout=60, check=True)
+    [line] = [line for line in result.stderr.splitlines() if "FORGED" in line]
+    if not line.endswith("[-] WebConverter WARNING: Skipping record C-1\\nFORGED"):
+        pytest.fail(line)

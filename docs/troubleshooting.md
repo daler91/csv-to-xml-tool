@@ -134,6 +134,9 @@ so a failure says something specific. **Couldn't load preview** shows one of:
 - *"A cell in the CSV is longer than 131,072 characters. This usually means a
   quotation mark is opened and never closed; …"* — the one file problem that
   stops the reader. Find the row where the data stops looking right.
+- *"The CSV could not be read: it has more than … rows, …"* or *"… it has …
+  columns, …"* — over the [size limits](./configuration.md#limits). Split the
+  file, or check that its first line is the header row.
 - *"The CSV could not be read: …"* — another reader error, quoted.
 - *"The uploaded file for this job has expired and been removed. Upload it again
   to preview."* — retention removed it; see

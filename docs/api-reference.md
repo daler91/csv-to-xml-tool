@@ -447,7 +447,7 @@ detail, column}]}` and lists only checks with a non-zero count.
 |---|---|
 | 200 | The preview, even when no expected column matched |
 | 400 | A `ValueError` while reading the CSV; the detail is its message |
-| 422 | Validation failure, or a CSV that cannot be parsed at all |
+| 422 | Validation failure, or a CSV that cannot be parsed at all or is over the [size limits](./configuration.md#limits) |
 | 500 | `Internal preview error` |
 
 A CSV that cannot be parsed at all (typically an unclosed quote, which turns the
@@ -490,7 +490,7 @@ characters is a 422).
 | 200 | Converted (possibly with `xsd_valid: false`) |
 | 400 | Invalid request parameters |
 | 409 | Cancelled by the user mid-conversion |
-| 422 | Unprocessable CSV — required columns missing, the file is empty/headers-only, it cannot be parsed as CSV (e.g. an unclosed quote), or it holds a lone UTF-16 surrogate (a JSON `\ud800` escape), which no file can; the detail gives its line and column |
+| 422 | Unprocessable CSV — required columns missing, the file is empty/headers-only, it cannot be parsed as CSV (e.g. an unclosed quote), it is over the [size limits](./configuration.md#limits), or it holds a lone UTF-16 surrogate (a JSON `\ud800` escape), which no file can; the detail gives its line and column |
 | 500 | Internal conversion error |
 | 504 | The conversion passed `CONVERSION_DEADLINE_SECONDS` (default 30 min, checked between phases); the web treats it as final, like its own timeout |
 

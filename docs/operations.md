@@ -193,7 +193,8 @@ The id is bound per request and survives into the conversion thread
 (`asyncio.to_thread` copies the context), so a whole conversion's log lines are
 greppable by job id — the correlation handle across the web↔worker boundary.
 It is cut to `[A-Za-z0-9_-]` and 64 characters first
-(`logging_context.set_job_id`), so a request cannot forge log lines. Ad-hoc
+(`logging_context.set_job_id`), and line breaks in a message are written as `\n`
+(`SingleLineFormatter`), so a request cannot forge log lines. Ad-hoc
 validate and fix requests carry `adhoc-<uuid>`. A conversion that passes the
 worker's deadline logs `Conversion for job … passed the 1800 s deadline` at
 WARNING.

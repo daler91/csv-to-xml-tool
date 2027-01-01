@@ -40,6 +40,7 @@ from app.services.cancellation import registry as cancel_registry
 from app.services.column_requirements import RequiredColumnsMissingError
 from app.services.conversion_service import EmptyCSVError
 from app.services.progress import registry as progress_registry
+from src import data_cleaning
 
 
 # TestCase assertions rather than bare asserts, which the code scanners report
@@ -205,3 +206,25 @@ def test_fix_keeps_internals_out_of_a_worker_fault_and_cleans_up(monkeypatch):
     raised = _raised(fix_route.fix_xml(request))
     check.assertEqual((raised.status_code, raised.detail), (500, "Internal fix error"))
     check.assertFalse(os.path.exists(seen["staging_dir"]))
+
+
+# --- A CSV too large to read ---
+
+
+@pytest.mark.parametrize("mapping", [None, {"Region": "City"}], ids=["unmapped", "mapped"])
+def test_convert_refuses_a_csv_over_the_size_limits(monkeypatch, mapping):
+    # 422, which the web fails at once: retrying the same file cannot help.
+    monkeypatch.setattr(data_cleaning, "MAX_CELLS", 4)
+    error = _raised(convert_route.convert(ConvertRequest(
+        job_id=JOB_ID, csv_content="Class/Event ID,Region\n" + "E1\n" * 3,
+        converter_type="training", column_mapping=mapping)))
+    check.assertEqual(error.status_code, 422)
+    check.assertIn("The CSV could not be read: it has more than 2 rows", error.detail)
+
+
+def test_preview_refuses_a_csv_over_the_size_limits(monkeypatch):
+    monkeypatch.setattr(data_cleaning, "MAX_COLUMNS", 2)
+    error = _raised(preview_route.preview(PreviewRequest(
+        job_id=JOB_ID, csv_content="A,B,C\n1\n", converter_type="training")))
+    check.assertEqual(error.status_code, 422)
+    check.assertIn("The CSV could not be read: it has 3 columns", error.detail)

@@ -11,6 +11,7 @@ import os
 import tempfile
 import unittest
 from datetime import datetime
+from unittest import mock
 
 from defusedxml import ElementTree as SafeET
 
@@ -95,6 +96,40 @@ class DuplicateHeaderTest(_ConverterCase):
             {"A": "2", "B": ""},
             {"A": "5", "B": "4"},
         ])
+
+
+class SizeLimitTest(unittest.TestCase):
+    """Every row is padded to the header's width, so a 46 KB file of 6,000
+    columns over 6,000 one-value rows took 2.4 GB to read. The limits are
+    lowered here; only their effect is under test."""
+
+    def _read(self, text):
+        return list(data_cleaning.NormalizedDictReader(io.StringIO(text)))
+
+    def test_rows_times_columns_is_bounded(self):
+        with mock.patch.object(data_cleaning, "MAX_CELLS", 12):
+            self.assertEqual(len(self._read("A,B,C\n" + "1\n" * 4)), 4)
+            with self.assertRaisesRegex(data_cleaning.CSVTooLargeError, r"more than 4 rows.*3 column\(s\)"):
+                self._read("A,B,C\n" + "1\n" * 5)
+
+    def test_rows_are_bounded_however_narrow(self):
+        with mock.patch.object(data_cleaning, "MAX_ROWS", 3):
+            self.assertEqual(len(self._read("A\n1\n2\n3\n")), 3)
+            with self.assertRaisesRegex(data_cleaning.CSVTooLargeError, "more than 3 rows"):
+                self._read("A\n1\n2\n3\n4\n")
+
+    def test_columns_are_bounded_even_without_rows(self):
+        with mock.patch.object(data_cleaning, "MAX_COLUMNS", 2):
+            with self.assertRaisesRegex(data_cleaning.CSVTooLargeError, "it has 3 columns"):
+                self._read("A,B,C\n")
+
+    def test_a_sheets_unnamed_trailing_columns_count_once(self):
+        # Excel exports every column a sheet was ever formatted to.
+        with mock.patch.object(data_cleaning, "MAX_COLUMNS", 2):
+            self.assertEqual(self._read("A,,,,,\n1,,,,,\n"), [{"A": "1", "": ""}])
+
+    def test_it_is_a_csv_error_so_callers_report_it_as_the_files_fault(self):
+        self.assertTrue(issubclass(data_cleaning.CSVTooLargeError, csv.Error))
 
 
 class EncodingTest(_ConverterCase):

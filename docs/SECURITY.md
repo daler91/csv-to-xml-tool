@@ -104,6 +104,12 @@ notes — against each Contact ID, and retention clears only the file paths.
   conversion CLIs' output and the fixer's and validator's directory modes, but
   not their single-file mode, whose paths are used as given
   ([cli.md](./cli.md#output-path-confinement)).
+- A CSV is refused past 16,384 columns, 1,048,576 rows or 20,000,000 cells
+  (`src/data_cleaning.py:bounded_rows`). Rows are padded to the header's width, so
+  without this a 46 KB upload made the worker allocate 2.4 GB.
+- Log messages quote CSV cells, so control characters in them are escaped and
+  tracebacks indented (`src/logging_util.py:SingleLineFormatter`): a line break in
+  a cell cannot add a forged line to the worker's or the CLI's log.
 - Upload filenames are reduced to their basename, with every character outside
   `[A-Za-z0-9._-]` replaced by `_`.
 - Size caps are enforced at upload **and re-checked server-side** before each
@@ -176,7 +182,7 @@ Stated because you should know them, not because they are acceptable forever.
 | **Per-IP limits are only as good as `TRUSTED_PROXY_HOPS`** — too high and a client picks its own IP; `0` or no header puts every signup in one shared bucket | Deliberate. Set it to the number of proxies in front of the web app |
 | **Rate limiting fails open** — if Redis is unreachable, or older than 7, requests pass unlimited | Deliberate. A Redis blip that bricks every upload was judged worse. Alert on Redis availability |
 | **Retention removes files, not the client data in job records** — issues and cleaning diffs keep cell values indefinitely | Open |
-| **Whole files are held in memory** during a conversion — a large upload is a memory-pressure vector, bounded by `MAX_UPLOAD_BYTES` per request and, on the worker, by `MAX_CONCURRENT_REQUESTS` requests at a time | Open. `TECHNICAL_DEBT.md` #16 |
+| **Whole files are held in memory** during a conversion — a large upload is a memory-pressure vector, bounded by `MAX_UPLOAD_BYTES` and the CSV size limits per request and, on the worker, by `MAX_CONCURRENT_REQUESTS` requests at a time. A file of very many short rows is the worst case: each counseling row costs about 40 KB to convert, however little is in it | Open. `TECHNICAL_DEBT.md` #16 |
 | **Logs grow without bound, and hold tracebacks.** Each CLI log file rotates at 10 MB, but every run starts a new one, so `logs/` keeps growing; web and worker log to stdout and are kept as long as the platform keeps them. Tracebacks are logged with `exc_info=True` | Open. Treat log access as privileged |
 | **The web trusts its own configuration and the worker's answers** — with no `WORKER_AUTH_TOKEN` it calls the worker without one (the worker then refuses every call), and worker responses are written to disk and the database unvalidated | Open. `CODEBASE_ANALYSIS.md` 3.11 |
 | **Redis has no persistence configured** — a restart drops queued job ids and retries waiting out their backoff (jobs are failed by the reaper, not silently lost) | Open |

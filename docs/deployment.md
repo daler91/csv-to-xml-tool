@@ -288,7 +288,9 @@ boot migration on the unique index.
 - [ ] `NEXTAUTH_SECRET` and `WORKER_AUTH_TOKEN` are freshly generated, not the
       `.env.example` placeholders
 - [ ] `WORKER_AUTH_TOKEN` is byte-identical on web and worker
-- [ ] `REDIS_URL` is set on both web and worker, to the same Redis
+- [ ] `REDIS_URL` is set on both web and worker, to the same Redis, which is
+      reachable only over the private network or needs a password (in the URL:
+      `redis://:password@host:6379`; compose's Redis has none and is not published)
 - [ ] `ENVIRONMENT=production` on the worker, set on the service itself, and
       `/docs` answers 404
 - [ ] `ALLOWED_ORIGINS` names only your web origin

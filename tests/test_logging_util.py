@@ -18,7 +18,7 @@ from logging.handlers import RotatingFileHandler
 import pytest
 
 import src.logging_util
-from src.logging_util import ConversionLogger
+from src.logging_util import ConversionLogger, SingleLineFormatter
 
 
 # TestCase assertions rather than bare asserts, which the code scanners report
@@ -181,3 +181,39 @@ class TestImport:
                 for inner in node.body:
                     check.assertTrue(is_docstring(inner) or isinstance(inner, ast.FunctionDef),
                                      ast.dump(inner)[:80])
+
+
+FORGED = "2027-01-01 00:00:00,000 [other-job] app.auth ERROR: made up"
+
+
+class TestForgery:
+    """CWE-117: messages quote CSV cells, and a cell may hold line breaks."""
+
+    def test_a_line_break_in_a_cell_starts_no_new_line(self, base, make_logger, capsys):
+        log = make_logger(log_file_path="run.log")
+        log.warning(f"Skipping record C-1\n{FORGED}")
+
+        for output in (capsys.readouterr().err, (base / "run.log").read_text(encoding="utf-8")):
+            check.assertIn(f"Skipping record C-1\\n{FORGED}", output)
+            check.assertFalse([line for line in output.splitlines() if line.startswith("2027-01-01 00:00:00,000")])
+
+    @pytest.mark.parametrize("char, shown", [
+        ("\r", "\\r"), ("\x1b", "\\x1b"), ("\x85", "\\x85"), ("\u2028", "\\u2028"), ("\t", "\t"), ("ñ", "ñ"),
+    ])
+    def test_only_control_characters_are_escaped(self, char, shown):
+        record = logging.LogRecord("n", logging.INFO, "p", 1, "a%sb", (char,), None)
+        check.assertEqual(SingleLineFormatter("%(message)s").format(record), f"a{shown}b")
+
+    def test_no_line_of_a_traceback_can_pass_for_a_record(self, base, make_logger):
+        # The exception's own message ends the traceback, line breaks and all.
+        log = make_logger(log_file_path="run.log")
+        try:
+            raise ValueError(f"left out for EV1\n{FORGED}")
+        except ValueError:
+            log.logger.error("An unexpected error occurred", exc_info=True)
+
+        content = (base / "run.log").read_text(encoding="utf-8")
+        check.assertIn("ValueError: left out for EV1", content)
+        traceback = content[content.index("Traceback"):].splitlines()[1:]
+        check.assertTrue(traceback)
+        check.assertFalse([line for line in traceback if not line.startswith("  ")])

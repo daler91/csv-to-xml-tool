@@ -5,7 +5,6 @@
 # worker only runs on its image's Python (3.12).
 fastapi==0.142.4
 uvicorn[standard]==0.54.0
-python-multipart==0.0.32
 redis==8.1.0
 defusedxml==0.7.1
 lxml==6.2.1

@@ -174,9 +174,16 @@ not a number gives 50 MB, but a negative value is taken as given and refuses
 every upload. The worker parses its three numbers with `int()`/`float()` when it
 starts, so a value that is not a number stops the worker from starting.
 
-`MAX_UPLOAD_BYTES` is the one that bounds memory. Both services hold the file
-content in memory during a conversion, so this cap — not the request body size —
-is what keeps a conversion from exhausting the container.
+`MAX_UPLOAD_BYTES` bounds the file, not the memory it takes to convert. Every row
+is padded to the header's width, so a small file of many columns over many
+nearly empty rows reads into far more than its size. The worker therefore also
+refuses a CSV with more than 100,000 rows, 16,384 columns (an Excel sheet's own
+limit) or 20,000,000 cells, rows times columns (`src/data_cleaning.py:MAX_ROWS`
+and the two beside it). Those three are constants, not variables, and hold for
+the command line too; blank lines are not counted. The cell limit keeps reading
+to about 1.3 GB. The row limit is for the XML built from each row, about 40 KB
+for counseling however little the row holds: roughly 4 GB for a conversion at
+the limit.
 
 It is enforced at upload **and re-checked server-side** before each worker call,
 so a file that grew or a job resumed against a changed file cannot slip past.
@@ -188,7 +195,7 @@ truncates any body middleware runs on at 10 MB.
 
 `MAX_REQUEST_BYTES` is 100 MB rather than 50 because the CSV travels as a JSON
 string, and escaping its quotes and line breaks can make the envelope larger
-than the file. What bounds the worker's memory is `MAX_UPLOAD_BYTES` times
+than the file. The worker's memory is that of one request times
 `MAX_CONCURRENT_REQUESTS`: requests beyond the cap wait before their body is
 read. The worker never sees `MAX_UPLOAD_BYTES`, so raising it means raising
 `MAX_REQUEST_BYTES` with it, about double. A conversion whose envelope passes

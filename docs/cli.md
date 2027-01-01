@@ -24,8 +24,8 @@ pip install -r requirements.txt
 CLI itself needs only `lxml`; the other three are for the tests. CSV reading is
 stdlib — there is no pandas dependency anywhere in this project.
 
-On Windows, `setup.bat` does the same thing and checks that Python is on PATH
-first.
+On Windows, `setup.bat` does the same thing, wheels only, and checks that Python
+is on PATH first.
 
 ---
 

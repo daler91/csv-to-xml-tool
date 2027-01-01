@@ -19,6 +19,8 @@ import logging
 import re
 from contextvars import ContextVar
 
+from src.logging_util import SingleLineFormatter
+
 # "-" for records emitted outside any job (startup, healthcheck) so the format
 # stays clean.
 job_id_var: ContextVar[str] = ContextVar("job_id", default="-")
@@ -56,3 +58,11 @@ def install_job_id_log_factory() -> None:
         return record
 
     logging.setLogRecordFactory(factory)
+
+
+def configure_logging() -> None:
+    """Log to stderr as LOG_FORMAT, one line per record (SingleLineFormatter)."""
+    install_job_id_log_factory()
+    handler = logging.StreamHandler()
+    handler.setFormatter(SingleLineFormatter(LOG_FORMAT))
+    logging.basicConfig(level=logging.INFO, handlers=[handler])

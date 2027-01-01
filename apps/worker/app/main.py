@@ -14,13 +14,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from .core import auth
 from .core.auth import require_worker_token
 from .core.paths import verify_schemas_dir
-from .logging_context import LOG_FORMAT, install_job_id_log_factory
+from .logging_context import configure_logging
 from .routes import health, preview, convert, validate, fix
 
 # Tag every log record with the active job id (default "-") so logs are
 # correlatable across the web↔worker boundary (QUAL-5).
-install_job_id_log_factory()
-logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+configure_logging()
 logger = logging.getLogger(__name__)
 
 

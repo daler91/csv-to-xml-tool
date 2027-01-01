@@ -207,3 +207,27 @@ class TestJobIdSanitization:
     def test_empty_becomes_the_placeholder(self):
         assert set_job_id("") == "-"
         assert set_job_id(None) == "-"
+
+
+def test_the_worker_escapes_line_breaks_in_its_log(capsys):
+    """A cell quoted in a log message must not add a record to the log."""
+    import logging
+
+    from app.logging_context import configure_logging
+
+    # basicConfig leaves a root logger that has handlers as it is, and pytest
+    # gives it some; taken off here, not in a fixture, as it adds them after.
+    root = logging.getLogger()
+    handlers, level, factory = root.handlers, root.level, logging.getLogRecordFactory()
+    root.handlers = []
+    try:
+        configure_logging()
+        logging.getLogger("WebConverter").warning("Skipping record C-1\nFORGED")
+    finally:
+        root.handlers = handlers
+        root.setLevel(level)
+        logging.setLogRecordFactory(factory)
+
+    lines = capsys.readouterr().err.splitlines()
+    if len(lines) != 1 or not lines[0].endswith("[-] WebConverter WARNING: Skipping record C-1\\nFORGED"):
+        pytest.fail(f"expected one escaped record, got {lines}")

@@ -19,7 +19,7 @@ from src.converters.training_client_converter import TrainingClientConverter
 from src.converters.base_converter import EmptyCSVError  # noqa: F401  (re-exported: routes/convert.py imports it from here)
 from src.validation_report import ValidationTracker
 from src.logging_util import ConversionLogger
-from src.data_cleaning import decode_csv_bytes, encoding_warning, normalize_header
+from src.data_cleaning import bounded_rows, decode_csv_bytes, encoding_warning, normalize_header
 from src.xml_validator import validate_against_xsd
 from src.xsd_error_mapping import build_error_details
 from src.config import ValidationCategory
@@ -155,7 +155,7 @@ def run_conversion(
         unmatched = {name: target for name, target in by_header.items() if name not in present}
         # Materialized before opening the writer so a malformed CSV fails
         # before a half-written temp file exists.
-        data_rows = list(reader)
+        data_rows = list(bounded_rows(reader, len(present)))
         tmp_mapped = tempfile.NamedTemporaryFile(
             suffix=".csv", delete=False, dir=os.path.dirname(csv_path)
         )

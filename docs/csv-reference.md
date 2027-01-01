@@ -75,6 +75,9 @@ absent.
   single row, the values dropped. Its other values may be shifted by an
   unquoted comma, so check it. A row with fewer values is normal — exports leave
   trailing blank cells off — and is not reported.
+- **At most 100,000 rows** are converted from one file, blank lines aside
+  ([configuration.md](./configuration.md#limits)). When splitting a larger one,
+  keep all the rows of a training event in the same file.
 - **A cell holding what look like further rows** — lines with as many commas as
   a row of the file — is reported as an error naming the row and column: a
   quotation mark was opened and never closed, and the rows it swallowed are
